@@ -1,0 +1,162 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NT548 lab VPC module with public/private subnets, Internet Gateway, and default security group.
+
+Parameters:
+  ExportPrefix:
+    Type: String
+    Default: nt548-lab
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Prefix used for cross-stack export names. Use the same value in all CloudFormation modules.
+
+  Environment:
+    Type: String
+    Default: staging
+    Description: Environment tag value.
+
+  VpcCidr:
+    Type: String
+    Default: 10.0.0.0/16
+    Description: CIDR block for the VPC.
+
+  PublicSubnetCidr:
+    Type: String
+    Default: 10.0.64.0/18
+    Description: CIDR block for the public subnet.
+
+  PrivateSubnetCidr:
+    Type: String
+    Default: 10.0.0.0/18
+    Description: CIDR block for the private subnet.
+
+  AvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: us-east-1a
+    Description: Availability Zone for both lab subnets.
+
+Resources:
+  LabVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-main"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref LabVPC
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref PublicSubnetCidr
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-public-${AvailabilityZone}"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref LabVPC
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: !Ref PrivateSubnetCidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-private-${AvailabilityZone}"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-igw"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref LabVPC
+      InternetGatewayId: !Ref InternetGateway
+
+  LabDefaultSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow internal traffic inside the lab VPC
+      VpcId: !Ref LabVPC
+      SecurityGroupIngress:
+        - IpProtocol: -1
+          CidrIp: !Ref VpcCidr
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-default-sg"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+Outputs:
+  VpcId:
+    Description: ID of the VPC.
+    Value: !Ref LabVPC
+    Export:
+      Name: !Sub "${ExportPrefix}-VpcId"
+
+  VpcCidr:
+    Description: CIDR block of the VPC.
+    Value: !Ref VpcCidr
+    Export:
+      Name: !Sub "${ExportPrefix}-VpcCidr"
+
+  PublicSubnetId:
+    Description: ID of the public subnet.
+    Value: !Ref PublicSubnet
+    Export:
+      Name: !Sub "${ExportPrefix}-PublicSubnetId"
+
+  PrivateSubnetId:
+    Description: ID of the private subnet.
+    Value: !Ref PrivateSubnet
+    Export:
+      Name: !Sub "${ExportPrefix}-PrivateSubnetId"
+
+  InternetGatewayId:
+    Description: ID of the Internet Gateway.
+    Value: !Ref InternetGateway
+    Export:
+      Name: !Sub "${ExportPrefix}-InternetGatewayId"
+
+  DefaultSecurityGroupId:
+    Description: ID of the lab default security group.
+    Value: !Ref LabDefaultSecurityGroup
+    Export:
+      Name: !Sub "${ExportPrefix}-DefaultSecurityGroupId"

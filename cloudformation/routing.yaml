@@ -1,0 +1,136 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NT548 lab routing module with public/private route tables and NAT Gateway.
+
+Parameters:
+  ExportPrefix:
+    Type: String
+    Default: nt548-lab
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Prefix used by cloudformation/vpc.yaml exports.
+
+  Environment:
+    Type: String
+    Default: staging
+    Description: Environment tag value.
+
+Resources:
+  NatGatewayEIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-nat"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatGatewayEIP.AllocationId
+      SubnetId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-PublicSubnetId"
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-nat"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-VpcId"
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-public"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-InternetGatewayId"
+
+  PublicRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-PublicSubnetId"
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-VpcId"
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-private"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PrivateDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: NatGateway
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  PrivateRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      SubnetId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-PrivateSubnetId"
+
+Outputs:
+  NatGatewayId:
+    Description: ID of the NAT Gateway.
+    Value: !Ref NatGateway
+    Export:
+      Name: !Sub "${ExportPrefix}-NatGatewayId"
+
+  NatGatewayPublicIp:
+    Description: Public Elastic IP address used by the NAT Gateway.
+    Value: !GetAtt NatGatewayEIP.PublicIp
+    Export:
+      Name: !Sub "${ExportPrefix}-NatGatewayPublicIp"
+
+  PublicRouteTableId:
+    Description: ID of the public route table.
+    Value: !Ref PublicRouteTable
+    Export:
+      Name: !Sub "${ExportPrefix}-PublicRouteTableId"
+
+  PrivateRouteTableId:
+    Description: ID of the private route table.
+    Value: !Ref PrivateRouteTable
+    Export:
+      Name: !Sub "${ExportPrefix}-PrivateRouteTableId"

@@ -1,0 +1,186 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NT548 lab EC2 module with public bastion instance, private instance, and least-privilege security groups.
+
+Parameters:
+  ExportPrefix:
+    Type: String
+    Default: nt548-lab
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+    Description: Prefix used by the VPC and routing module exports.
+
+  Environment:
+    Type: String
+    Default: staging
+    Description: Environment tag value.
+
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: vockey
+    Description: Existing EC2 Key Pair name used for SSH.
+
+  AllowedSshCidr:
+    Type: String
+    Default: 112.197.35.188/32
+    AllowedPattern: '^(([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[1-2][0-9]|3[0-2]))$'
+    Description: Public IPv4 CIDR allowed to SSH to the public instance. Use x.x.x.x/32 for one IP.
+
+  InstanceType:
+    Type: String
+    Default: t2.micro
+    AllowedValues:
+      - t2.nano
+      - t2.micro
+      - t2.small
+      - t3.nano
+      - t3.micro
+      - t3.small
+    Description: EC2 instance type for both lab instances.
+
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Latest Amazon Linux 2023 AMI from AWS Systems Manager Parameter Store.
+
+Resources:
+  PublicEC2SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow SSH only from the configured administrator IP
+      VpcId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-VpcId"
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref AllowedSshCidr
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-public-sg"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PrivateEC2SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow SSH and ICMP only from the public EC2 security group
+      VpcId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-VpcId"
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref PublicEC2SecurityGroup
+        - IpProtocol: icmp
+          FromPort: -1
+          ToPort: -1
+          SourceSecurityGroupId: !Ref PublicEC2SecurityGroup
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-private-sg"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PublicInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref LatestAmiId
+      KeyName: !Ref KeyName
+      SubnetId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-PublicSubnetId"
+      SecurityGroupIds:
+        - !Ref PublicEC2SecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-public"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  PrivateInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: !Ref InstanceType
+      ImageId: !Ref LatestAmiId
+      KeyName: !Ref KeyName
+      SubnetId:
+        Fn::ImportValue:
+          Fn::Sub: "${ExportPrefix}-PrivateSubnetId"
+      SecurityGroupIds:
+        - !Ref PrivateEC2SecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub "${Environment}-private"
+        - Key: Project
+          Value: NT548-Lab
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+
+Outputs:
+  PublicInstanceId:
+    Description: ID of the public bastion EC2 instance.
+    Value: !Ref PublicInstance
+    Export:
+      Name: !Sub "${ExportPrefix}-PublicInstanceId"
+
+  PrivateInstanceId:
+    Description: ID of the private EC2 instance.
+    Value: !Ref PrivateInstance
+    Export:
+      Name: !Sub "${ExportPrefix}-PrivateInstanceId"
+
+  PublicInstancePublicIp:
+    Description: Public IPv4 address of the public bastion EC2 instance.
+    Value: !GetAtt PublicInstance.PublicIp
+    Export:
+      Name: !Sub "${ExportPrefix}-PublicInstancePublicIp"
+
+  PublicInstancePrivateIp:
+    Description: Private IPv4 address of the public bastion EC2 instance.
+    Value: !GetAtt PublicInstance.PrivateIp
+    Export:
+      Name: !Sub "${ExportPrefix}-PublicInstancePrivateIp"
+
+  PrivateInstancePrivateIp:
+    Description: Private IPv4 address of the private EC2 instance.
+    Value: !GetAtt PrivateInstance.PrivateIp
+    Export:
+      Name: !Sub "${ExportPrefix}-PrivateInstancePrivateIp"
+
+  PublicEC2SecurityGroupId:
+    Description: ID of the public EC2 security group.
+    Value: !Ref PublicEC2SecurityGroup
+    Export:
+      Name: !Sub "${ExportPrefix}-PublicEC2SecurityGroupId"
+
+  PrivateEC2SecurityGroupId:
+    Description: ID of the private EC2 security group.
+    Value: !Ref PrivateEC2SecurityGroup
+    Export:
+      Name: !Sub "${ExportPrefix}-PrivateEC2SecurityGroupId"
+
+  PublicSSHCommand:
+    Description: Example command for SSH to the public instance.
+    Value: !Sub "ssh -i labsuser.pem ec2-user@${PublicInstance.PublicIp}"

@@ -122,13 +122,6 @@ resource "aws_security_group" "public_sg" {
     cidr_blocks = [var.my_ip]
   }
 
-  ingress {
-    from_port   = -1
-    to_port     = -1
-    protocol    = "icmp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
   egress {
     from_port   = 0
     to_port     = 0
@@ -148,14 +141,14 @@ resource "aws_security_group" "private_sg" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = [aws_subnet.public_zone.cidr_block]
+    security_groups = [aws_security_group.public_sg.id]
   }
 
   ingress {
     from_port   = -1
     to_port     = -1
     protocol    = "icmp"
-    cidr_blocks = [aws_subnet.public_zone.cidr_block]
+    security_groups = [aws_security_group.public_sg.id]
   }
 
   egress {
